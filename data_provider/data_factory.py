@@ -1,6 +1,7 @@
-
 from data_provider.data_loader import Dataset_Custom, Dataset_Pred
+from torch.utils.data import DataLoader
 
+# 保持原有的映射字典不变
 data_dict = {
     'custom': Dataset_Custom,
     'ZhouShanIn': Dataset_Custom,
@@ -13,38 +14,42 @@ data_dict = {
     "ZhouShanOut_OT": Dataset_Custom,
     "Overall_re": Dataset_Custom,
     "Overall_merge": Dataset_Custom,
-    "Overall_merge_hour":Dataset_Custom,
+    "Overall_merge_hour": Dataset_Custom,
     "ZhouShanIn_merge": Dataset_Custom,
     "ZhouShanOut_merge": Dataset_Custom,
     "ZhuJiaJianIn_merge": Dataset_Custom,
     "ZhuJiaJianOut_merge": Dataset_Custom,
-    'Overall_jintang_re':Dataset_Custom,
-    'Overall_jintang':Dataset_Custom,
-    'Overall_jintang_hour':Dataset_Custom,
+    'Overall_jintang_re': Dataset_Custom,
+    'Overall_jintang': Dataset_Custom,
+    'Overall_jintang_hour': Dataset_Custom,
 }
 
-import tensorflow as tf
 
 def data_provider(args, flag):
     timeenc = 0 if args.embed != 'timeF' else 1
 
+    # 1. 确定参数：shuffle 和 batch_size
     if flag == 'test':
         shuffle_flag = False
+        drop_last = True  # 测试时通常不丢弃最后一个batch，但为了防止batch norm报错，有时会设为True，这里视情况而定
         batch_size = args.batch_size
         freq = args.freq
         Data = data_dict[args.data]
     elif flag == 'pred':
         shuffle_flag = False
+        drop_last = False
         batch_size = 1
         freq = args.freq
-        Data = Dataset_Pred  # 使用预测数据集
+        Data = Dataset_Pred
     else:
+        # flag == 'train' or 'val'
         shuffle_flag = True
+        drop_last = True  # 训练时通常丢弃最后一个不完整的 batch，避免维度不一致影响训练
         batch_size = args.batch_size
         freq = args.freq
         Data = data_dict[args.data]
 
-    # 创建数据集
+    # 2. 实例化 Dataset (和之前代码逻辑一致)
     if flag == 'pred':
         data_set = Data(
             root_path=args.root_path,
@@ -53,8 +58,8 @@ def data_provider(args, flag):
             features=args.features,
             data_path=args.data_path,
             target=args.target,
-            scale=True,  # 默认值
-            inverse=True,  # 默认值
+            scale=True,
+            inverse=True,
             timeenc=timeenc,
             freq=freq
         )
@@ -72,26 +77,15 @@ def data_provider(args, flag):
             seasonal_patterns=args.seasonal_patterns
         )
 
-    print(flag, len(data_set))
+    print(f'{flag} : {len(data_set)}')
 
-    # 使用 tf.data.Dataset 从 numpy 数组中创建数据集
-    def generator():
-        for i in range(len(data_set)):
-            yield data_set[i]
-
-    # 使用生成器创建 TensorFlow 数据集
-    output_signature = (
-        tf.TensorSpec(shape=data_set[0][0].shape, dtype=tf.float32),
-        tf.TensorSpec(shape=data_set[0][1].shape, dtype=tf.float32),
-        tf.TensorSpec(shape=data_set[0][2].shape, dtype=tf.float32),
-        tf.TensorSpec(shape=data_set[0][3].shape, dtype=tf.float32),
+    # 3. 实例化 DataLoader (替代 tf.data.Dataset)
+    data_loader = DataLoader(
+        data_set,
+        batch_size=batch_size,
+        shuffle=shuffle_flag,
+        num_workers=args.num_workers,  # 需要在 args 中添加 num_workers 参数，通常设为 4 或 8
+        drop_last=drop_last
     )
-    dataset = tf.data.Dataset.from_generator(generator, output_signature=output_signature)
 
-    if shuffle_flag:
-        dataset = dataset.shuffle(buffer_size=len(data_set))
-
-    # 设置批处理和预取
-    dataset = dataset.batch(batch_size).prefetch(tf.data.experimental.AUTOTUNE)
-
-    return data_set, dataset
+    return data_set, data_loader

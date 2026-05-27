@@ -4,7 +4,7 @@ import torch.nn.functional as F
 from layers.Autoformer_EncDec import series_decomp
 
 
-class Model(nn.Module):
+class DLinear(nn.Module):
     """
     Paper link: https://arxiv.org/pdf/2205.13504.pdf
     """
@@ -13,7 +13,7 @@ class Model(nn.Module):
         """
         individual: Bool, whether shared model among different variates.
         """
-        super(Model, self).__init__()
+        super(DLinear, self).__init__()
         self.task_name = configs.task_name
         self.seq_len = configs.seq_len
         if self.task_name == 'classification' or self.task_name == 'anomaly_detection' or self.task_name == 'imputation':
@@ -95,7 +95,11 @@ class Model(nn.Module):
         return output
 
     def forward(self, x_enc, x_mark_enc, x_dec, x_mark_dec, mask=None):
-        if self.task_name == 'long_term_forecast' or self.task_name == 'short_term_forecast':
+        if self.task_name in ['long_term_forecast_a', 'long_term_forecast_b', 'short_term_forecast',
+                              'long_term_forecast_b_hour', 'long_term_forecast_jintang_b',
+                              'long_term_forecast_jintang_b_hour', 'long_term_forecast_jintang_a',
+                              'long_term_forecast_nansha_a', 'long_term_forecast_nansha_b',
+                              'long_term_forecast_nansha_b_hour']:
             dec_out = self.forecast(x_enc)
             return dec_out[:, -self.pred_len:, :]  # [B, L, D]
         if self.task_name == 'imputation':
