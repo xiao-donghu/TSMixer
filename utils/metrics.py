@@ -43,7 +43,23 @@ def MAPE(pred, true):
 
 def MSPE(pred, true):
     return np.mean(np.square((true - pred) / true))
+def SMAPE(pred, true):
+    # 保持与你的 MAPE 一致的预处理逻辑（可选，若不需要取整可删除下面两行）
+    pred = np.round(pred).astype(float)
+    true = np.round(true).astype(float)
 
+    # 筛选出 真实值和预测值 不同时为 0 的样本，避免分母为 0
+    # 只要两者之和大于 0，计算就有意义
+    mask = (np.abs(true) + np.abs(pred)) != 0
+    valid_true = true[mask]
+    valid_pred = pred[mask]
+
+    # 计算 SMAPE 公式:
+    # 分母是 (|true| + |pred|) / 2
+    # 我们将 2 提出来放到分子上
+    smape = np.mean(2.0 * np.abs(valid_pred - valid_true) / (np.abs(valid_true) + np.abs(valid_pred)))
+
+    return smape
 
 def metric(pred, true):
     mae = MAE(pred, true)
@@ -51,5 +67,5 @@ def metric(pred, true):
     rmse = RMSE(pred, true)
     mape = MAPE(pred, true)
     mspe = MSPE(pred, true)
-
-    return mae, mse, rmse, mape, mspe
+    smape = SMAPE(pred, true)
+    return mae, mse, rmse, mape, mspe,smape

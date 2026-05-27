@@ -126,7 +126,7 @@ def run_model(task_name=None, data=None, root_path=None, data_path=None, seq_len
 
     else:
         # 读取数据
-        df = pd.read_csv('dataset/Overall.csv', encoding='gbk')
+        df = pd.read_csv('dataset/zs_kk_minute_stat_ft_yuan.csv', encoding='gbk')
         # 确保 window_start 列是 datetime 类型
         df['window_start'] = pd.to_datetime(df['window_start'])
 

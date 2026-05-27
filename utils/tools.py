@@ -1,40 +1,53 @@
-import os
-
 import numpy as np
-import tensorflow as tf
+import torch
 import matplotlib.pyplot as plt
-import pandas as pd
 import math
+import os
 
 plt.switch_backend('agg')
 
 
 def adjust_learning_rate(optimizer, epoch, args):
+    """
+    调整学习率
+    """
+    # 定义不同策略下的学习率字典或计算方式
     if args.lradj == 'type1':
-        lr_adjust = args.learning_rate * (0.9 ** ((epoch - 1) // 1))
+        lr_adjust = {epoch: args.learning_rate * (0.9 ** ((epoch - 1) // 1))}
     elif args.lradj == 'type2':
-        lr_schedule = tf.keras.optimizers.schedules.PiecewiseConstantDecay(
-            boundaries=[2, 4, 6, 8, 10, 15, 20],
-            values=[5e-5, 1e-5, 5e-6, 1e-6, 5e-7, 1e-7, 5e-8]
-        )
-        lr_adjust = lr_schedule(epoch)
-    elif args.lradj == "cosine":
-        lr_adjust = args.learning_rate / 2 * (1 + math.cos(epoch / args.train_epochs * math.pi))
+        lr_adjust = {
+            2: 5e-5, 4: 1e-5, 6: 5e-6, 8: 1e-6,
+            10: 5e-7, 15: 1e-7, 20: 5e-8
+        }
+    elif args.lradj == 'cosine':
+        # 余弦退火策略
+        lr_adjust = {epoch: args.learning_rate / 2 * (1 + math.cos(epoch / args.train_epochs * math.pi))}
+    else:
+        lr_adjust = {}
 
-    tf.keras.backend.set_value(optimizer.learning_rate, lr_adjust)
-    print('Updating learning rate to {}'.format(lr_adjust))
+    # 更新 Optimizer 中的学习率
+    if epoch in lr_adjust.keys():
+        lr = lr_adjust[epoch]
+        for param_group in optimizer.param_groups:
+            param_group['lr'] = lr
+        print('Updating learning rate to {}'.format(lr))
+    # 对于 cosine 这种每个 epoch 都要更新的情况
+    elif args.lradj == 'cosine':
+        lr = lr_adjust[epoch]
+        for param_group in optimizer.param_groups:
+            param_group['lr'] = lr
+        print('Updating learning rate to {}'.format(lr))
 
 
-class EarlyStopping(tf.keras.callbacks.Callback):
+class EarlyStopping:
     def __init__(self, patience=7, verbose=False, delta=0):
-        super(EarlyStopping, self).__init__()
         self.patience = patience
         self.verbose = verbose
-        self.delta = delta
-        self.best_score = None
         self.counter = 0
-        self.val_loss_min = np.Inf
+        self.best_score = None
         self.early_stop = False
+        self.val_loss_min = np.Inf
+        self.delta = delta
 
     def __call__(self, val_loss, model, path):
         score = -val_loss
@@ -50,10 +63,16 @@ class EarlyStopping(tf.keras.callbacks.Callback):
             self.best_score = score
             self.save_checkpoint(val_loss, model, path)
             self.counter = 0
+
     def save_checkpoint(self, val_loss, model, path):
         if self.verbose:
             print(f'Validation loss decreased ({self.val_loss_min:.6f} --> {val_loss:.6f}).  Saving model ...')
-        model.save_weights(os.path.join(path, 'checkpoint.h5'))
+
+        if not os.path.exists(path):
+            os.makedirs(path)
+
+        # PyTorch 模型保存方式
+        torch.save(model.state_dict(), os.path.join(path, 'checkpoint.pth'))
         self.val_loss_min = val_loss
 
 
@@ -85,7 +104,13 @@ def visual(true, preds=None, name='./pic/test.pdf'):
     if preds is not None:
         plt.plot(preds, label='Prediction', linewidth=2)
     plt.legend()
+    # 确保保存路径存在
+    directory = os.path.dirname(name)
+    if directory and not os.path.exists(directory):
+        os.makedirs(directory)
+
     plt.savefig(name, bbox_inches='tight')
+    plt.close()  # 显式关闭，防止内存泄漏
 
 
 def adjustment(gt, pred):
